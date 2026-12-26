@@ -12,6 +12,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
@@ -30,6 +31,7 @@ public final class CobblemonChiselNeoForgeClient {
         modBus.addListener(CobblemonChiselNeoForgeClient::registerRenderers);
         modBus.addListener(CobblemonChiselNeoForgeClient::registerExtensions);
         NeoForge.EVENT_BUS.addListener(CobblemonChiselNeoForgeClient::onTick);
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ChiselConfig.unsync());
         NeoForge.EVENT_BUS.addListener(CobblemonChiselNeoForgeClient::onRenderStage);
     }
 

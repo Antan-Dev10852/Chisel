@@ -21,11 +21,18 @@ public final class ClientHooks {
     }
 
     public static void onOpen(OpenPayload payload) {
-        Minecraft.getInstance().setScreen(new ChiselScreen(payload.pos(), payload.data(), payload.limits()));
+        Minecraft.getInstance().setScreen(new ChiselScreen(payload.pos(), payload.data(), payload.limits(), payload.party()));
     }
 
     public static void onConfigData(ConfigDataPayload payload) {
-        Minecraft.getInstance().setScreen(new ConfigScreen(payload.json(), payload.editable()));
+        Minecraft client = Minecraft.getInstance();
+        ChiselConfig server = ChiselConfig.parse(payload.json());
+        if (server != null && !client.hasSingleplayerServer()) {
+            ChiselConfig.sync(server);
+        }
+        if (payload.open()) {
+            client.setScreen(new ConfigScreen(payload.json(), payload.editable()));
+        }
     }
 
     public static void renderStatueItem(ItemStack stack, PoseStack poses, MultiBufferSource consumers, int light) {

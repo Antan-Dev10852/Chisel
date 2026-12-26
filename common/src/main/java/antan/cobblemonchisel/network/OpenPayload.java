@@ -7,7 +7,10 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-public record OpenPayload(BlockPos pos, StatueData data, Limits limits) implements CustomPacketPayload {
+import java.util.ArrayList;
+import java.util.List;
+
+public record OpenPayload(BlockPos pos, StatueData data, Limits limits, List<PartyEntry> party) implements CustomPacketPayload {
     public static final Type<OpenPayload> TYPE = new Type<>(CobblemonChisel.id("open"));
     public static final StreamCodec<RegistryFriendlyByteBuf, OpenPayload> CODEC = StreamCodec.ofMember(OpenPayload::write, OpenPayload::read);
 
@@ -25,6 +28,11 @@ public record OpenPayload(BlockPos pos, StatueData data, Limits limits) implemen
         buf.writeVarInt(limits.maxFrame());
         PayloadCodecs.writeStrings(buf, limits.blacklist());
         PayloadCodecs.writeStrings(buf, limits.pedestals());
+        buf.writeVarInt(party.size());
+        party.forEach(entry -> {
+            buf.writeUtf(entry.species());
+            PayloadCodecs.writeStrings(buf, entry.aspects());
+        });
     }
 
     private static OpenPayload read(RegistryFriendlyByteBuf buf) {
@@ -37,7 +45,12 @@ public record OpenPayload(BlockPos pos, StatueData data, Limits limits) implemen
         float maxVertical = buf.readFloat();
         int maxFrame = buf.readVarInt();
         Limits limits = new Limits(minScale, maxScale, horizontal, minVertical, maxVertical, maxFrame, PayloadCodecs.readStrings(buf), PayloadCodecs.readStrings(buf));
-        return new OpenPayload(pos, data, limits);
+        int size = buf.readVarInt();
+        List<PartyEntry> party = new ArrayList<>();
+        for (int index = 0; index < size; index++) {
+            party.add(new PartyEntry(buf.readUtf(), PayloadCodecs.readStrings(buf)));
+        }
+        return new OpenPayload(pos, data, limits, party);
     }
 
     @Override

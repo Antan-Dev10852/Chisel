@@ -1,6 +1,9 @@
 package antan.cobblemonchisel.fabric;
 
+import antan.cobblemonchisel.ChiselCommands;
 import antan.cobblemonchisel.CobblemonChisel;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import antan.cobblemonchisel.Permissions;
 import antan.cobblemonchisel.Platform;
 import antan.cobblemonchisel.ServerNetworking;
@@ -32,6 +35,9 @@ public final class CobblemonChiselFabric implements ModInitializer {
         ServerPlayNetworking.registerGlobalReceiver(ConfigUpdatePayload.TYPE, (payload, context) -> ServerNetworking.onConfigUpdate(context.player(), payload));
         ServerPlayNetworking.registerGlobalReceiver(RotatePayload.TYPE, (payload, context) -> ServerNetworking.onRotate(context.player(), payload));
         ServerPlayNetworking.registerGlobalReceiver(ConfirmPayload.TYPE, (payload, context) -> ServerNetworking.onConfirm(context.player(), payload));
+
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> ServerNetworking.sendConfig(handler.getPlayer()));
+        CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> ChiselCommands.register(dispatcher));
 
         PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, blockEntity) -> Permissions.canBreak(level, player, pos));
     }

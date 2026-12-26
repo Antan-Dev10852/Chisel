@@ -12,6 +12,7 @@ import antan.cobblemonchisel.network.OpenPayload;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -34,6 +35,7 @@ public final class CobblemonChiselFabricClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(ConfigDataPayload.TYPE, (payload, context) -> ClientHooks.onConfigData(payload));
         ClientPlayNetworking.registerGlobalReceiver(OpenPayload.TYPE, (payload, context) -> ClientHooks.onOpen(payload));
 
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ChiselConfig.unsync());
         WorldRenderEvents.AFTER_ENTITIES.register(CobblemonChiselFabricClient::afterEntities);
         switch (ChiselConfig.current().renderMode) {
             case "block_entity" -> BlockEntityRenderers.register(Content.STATUE_ENTITY.get(), context -> new StatueBlockRenderer());

@@ -56,14 +56,17 @@ public final class StatueWorldRenderer {
         }
         int lit = brightest(entity, light);
         float ticks;
-        if (data.frozen() || !config.animationsEnabled) {
+        float left = entity.activeUntil() - level.getGameTime() - tickDelta;
+        boolean active = left > 0f && left <= 60f && (data.action().equals("animate") || data.action().equals("both"));
+        if (!config.animationsEnabled || data.frozen() && !active) {
             ticks = data.frame();
         } else {
             long phase = Math.floorMod(entity.getBlockPos().asLong(), 200L);
             ticks = (Math.floorMod(level.getGameTime() + phase, 24000L) + tickDelta) * config.animationSpeed;
         }
         poses.pushPose();
-        poses.translate(0.5 + data.offsetX(), data.offsetY(), 0.5 + data.offsetZ());
+        double hop = active ? Math.abs(Math.sin((60f - left) / 60f * Math.PI * 2.0)) * 0.25 : 0.0;
+        poses.translate(0.5 + data.offsetX(), data.offsetY() + hop, 0.5 + data.offsetZ());
         StatueModelRenderer.renderStatue(data, state, ticks, poses, consumers, lit);
         poses.popPose();
     }

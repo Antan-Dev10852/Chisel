@@ -13,6 +13,9 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.material.Fluids;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -180,17 +183,28 @@ public final class Footprint {
         return true;
     }
 
-    public static void fill(Level level, BlockPos core, StatueData data) {
+    public static boolean protectedFrom(Player player, Level level, BlockPos core, StatueData data) {
+        return ChiselConfig.current().collision && occupied(data).stream().anyMatch(offset -> !level.mayInteract(player, core.offset(offset)));
+    }
+
+    public static List<BlockPos> fill(Level level, BlockPos core, StatueData data) {
+        List<BlockPos> placed = new ArrayList<>();
         if (!ChiselConfig.current().collision) {
-            return;
+            return placed;
         }
         for (BlockPos offset : occupied(data)) {
             BlockPos pos = core.offset(offset);
-            level.setBlock(pos, Content.PART_BLOCK.get().defaultBlockState(), 2);
+            if (level.isOutsideBuildHeight(pos) || !level.getBlockState(pos).canBeReplaced()) {
+                continue;
+            }
+            boolean water = level.getFluidState(pos).getType() == Fluids.WATER;
+            level.setBlock(pos, Content.PART_BLOCK.get().defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, water), 2);
             if (level.getBlockEntity(pos) instanceof StatuePartBlockEntity part) {
                 part.link(core);
+                placed.add(offset);
             }
         }
+        return placed;
     }
 
     public static void clear(Level level, BlockPos core, List<BlockPos> parts) {

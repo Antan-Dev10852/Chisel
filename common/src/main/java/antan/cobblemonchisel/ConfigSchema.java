@@ -6,7 +6,7 @@ import java.util.List;
 public final class ConfigSchema {
     public enum Side { CLIENT, SERVER }
 
-    public enum Kind { BOOL, INT, FLOAT, CHOICE, LIST }
+    public enum Kind { BOOL, INT, FLOAT, CHOICE, LIST, TEXT }
 
     public record Entry(String name, Side side, Kind kind, float min, float max, float step, List<String> choices, boolean restart) {
     }
@@ -48,6 +48,8 @@ public final class ConfigSchema {
         server("maxFrameTicks", Kind.INT, 20f, 2000f, 10f),
         server("effects", Kind.BOOL),
         server("pedestalHeight", Kind.FLOAT, 0.0625f, 2f, 0.0625f),
+        server("costPerStatue", Kind.INT, 0f, 64f, 1f),
+        server("costItem", Kind.TEXT),
         server("speciesBlacklist", Kind.LIST),
         server("pedestalBlocks", Kind.LIST),
         client("animationsEnabled", Kind.BOOL),

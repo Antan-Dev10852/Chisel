@@ -150,6 +150,16 @@ public class ConfigScreen extends Screen {
                 button.active = on;
                 addRenderableWidget(button);
             }
+            case TEXT -> {
+                EditBox widget = new EditBox(font, x + 4, y + 4, w - 8, 10, Component.empty());
+                widget.setBordered(false);
+                widget.setMaxLength(200);
+                widget.setValue((String) ConfigSchema.get(config, entry.name()));
+                widget.setResponder(typed -> ConfigSchema.set(config, entry.name(), typed.trim()));
+                widget.setEditable(on);
+                fields.add(widget);
+                addRenderableWidget(widget);
+            }
             case LIST -> {
                 EditBox widget = new EditBox(font, x + 4, y + 4, w - 8, 10, Component.empty());
                 widget.setBordered(false);

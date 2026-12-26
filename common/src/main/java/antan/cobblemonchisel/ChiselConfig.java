@@ -46,6 +46,8 @@ public final class ChiselConfig {
     public float ghostOpacity = 0.5f;
     public boolean effects = true;
     public float pedestalHeight = 0.25f;
+    public String costItem = "minecraft:stone";
+    public int costPerStatue = 8;
     public List<String> pedestalBlocks = new ArrayList<>(List.of(
         "minecraft:smooth_stone",
         "minecraft:polished_andesite",
@@ -54,6 +56,8 @@ public final class ChiselConfig {
         "minecraft:gold_block",
         "minecraft:oak_planks"
     ));
+
+    private static ChiselConfig local;
 
     public static ChiselConfig current() {
         return current;
@@ -75,6 +79,10 @@ public final class ChiselConfig {
         pedestalHeight = Math.max(0.0625f, Math.min(2f, pedestalHeight));
         if (renderMode == null || !List.of("world", "late", "block_entity").contains(renderMode)) {
             renderMode = "world";
+        }
+        costPerStatue = Math.max(0, Math.min(64, costPerStatue));
+        if (costItem == null || ResourceLocation.tryParse(costItem) == null) {
+            costItem = "minecraft:stone";
         }
         speciesBlacklist = clean(speciesBlacklist, false);
         pedestalBlocks = clean(pedestalBlocks, true);
@@ -118,9 +126,31 @@ public final class ChiselConfig {
 
     public static void save() {
         try {
-            Files.writeString(path(), GSON.toJson(current));
+            ChiselConfig stored = current;
+            if (local != null) {
+                stored = current.copy();
+                for (String name : ConfigSchema.serverNames()) {
+                    ConfigSchema.copy(local, stored, name);
+                }
+            }
+            Files.writeString(path(), GSON.toJson(stored));
         } catch (IOException | RuntimeException e) {
             CobblemonChisel.LOGGER.error("Could not save config", e);
+        }
+    }
+
+    public static void sync(ChiselConfig server) {
+        if (local == null) {
+            local = current.copy();
+        }
+        ConfigSchema.serverNames().forEach(name -> ConfigSchema.copy(server, current, name));
+        current.normalize();
+    }
+
+    public static void unsync() {
+        if (local != null) {
+            ConfigSchema.serverNames().forEach(name -> ConfigSchema.copy(local, current, name));
+            local = null;
         }
     }
 

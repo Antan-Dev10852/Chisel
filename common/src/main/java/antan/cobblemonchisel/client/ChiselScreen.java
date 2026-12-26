@@ -7,6 +7,7 @@ import antan.cobblemonchisel.client.SpeciesCatalog.CatalogEntry;
 import antan.cobblemonchisel.client.SpeciesCatalog.FormChoice;
 import antan.cobblemonchisel.network.ConfirmPayload;
 import antan.cobblemonchisel.network.Limits;
+import antan.cobblemonchisel.network.PartyEntry;
 import antan.cobblemonchisel.network.RequestConfigPayload;
 import com.cobblemon.mod.common.client.render.models.blockbench.FloatingState;
 import net.minecraft.Util;
@@ -50,7 +51,8 @@ public class ChiselScreen extends Screen {
     private boolean alphabetical;
     private String typeFilter = "";
     private String generationFilter = "";
-    private boolean transformTab;
+    private int tab;
+    private final List<PartyEntry> party;
     private int scroll;
     private int formIndex;
     private int variantIndex;
@@ -75,10 +77,11 @@ public class ChiselScreen extends Screen {
     private int listWidth = 128;
     private int sideWidth = 132;
 
-    public ChiselScreen(BlockPos pos, StatueData initial, Limits limits) {
+    public ChiselScreen(BlockPos pos, StatueData initial, Limits limits, List<PartyEntry> party) {
         super(Component.translatable("screen.cobblemonchisel.title"));
         this.pos = pos;
         this.limits = limits;
+        this.party = party;
         this.catalog = SpeciesCatalog.entries(limits.blacklist());
         this.data = initial;
         this.shiny = initial.aspects().contains("shiny");
@@ -233,16 +236,19 @@ public class ChiselScreen extends Screen {
         initList();
 
         int sideX = left + panelWidth - sideWidth - 6;
-        button(sideX, top + 3, sideWidth / 2, 15, text("tab_look"), null, !transformTab, null, () -> {
-            transformTab = false;
-            rebuildWidgets();
-        });
-        button(sideX + sideWidth / 2, top + 3, sideWidth / 2, 15, text("tab_transform"), null, transformTab, null, () -> {
-            transformTab = true;
-            rebuildWidgets();
-        });
-        if (transformTab) {
+        String[] tabs = {"tab_look", "tab_transform", "tab_extra"};
+        int share = sideWidth / 3;
+        for (int index = 0; index < tabs.length; index++) {
+            int chosen = index;
+            button(sideX + share * index, top + 3, index == 2 ? sideWidth - share * 2 : share, 15, text(tabs[index]), null, tab == index, null, () -> {
+                tab = chosen;
+                rebuildWidgets();
+            });
+        }
+        if (tab == 1) {
             initTransform(sideX, top + 22);
+        } else if (tab == 2) {
+            initExtra(sideX, top + 22);
         } else {
             initLook(sideX, top + 22);
         }
@@ -448,6 +454,44 @@ public class ChiselScreen extends Screen {
             data = data.withScale(Mth.clamp(1f, limits.minScale(), limits.maxScale())).withYaw(0f).withOffsetX(0f).withOffsetY(0f).withOffsetZ(0f).withPedestal("");
             rebuildWidgets();
         });
+    }
+
+    private void initExtra(int x, int start) {
+        int step = step(3);
+        int h = Math.min(step - 2, 18);
+        int y = header("section_tilt", x, start);
+        addRenderableWidget(new ValueSlider(x, y, sideWidth, h, -180f, 180f, data.pitch(), 5f, value -> text("pitch", value.intValue()), value -> data = data.withPitch(value)));
+        y += step;
+        addRenderableWidget(new ValueSlider(x, y, sideWidth, h, -180f, 180f, data.roll(), 5f, value -> text("roll", value.intValue()), value -> data = data.withRoll(value)));
+        y = header("section_finish", x, y + step);
+        List<Dropdown.Option> materials = new ArrayList<>();
+        StatueData.MATERIALS.forEach(value -> materials.add(new Dropdown.Option(value, text("material_" + (value.isEmpty() ? "none" : value)).getString())));
+        select(x, y, sideWidth, h, text("material_" + (data.material().isEmpty() ? "none" : data.material())), materials, data.material(), value -> data = data.withMaterial(value));
+        y += step;
+        field(x, y, sideWidth, text("plaque"), data.plaque(), value -> data = data.withPlaque(value)).setMaxLength(48);
+        y = header("section_interact", x, y + step);
+        List<Dropdown.Option> actions = new ArrayList<>();
+        StatueData.ACTIONS.forEach(value -> actions.add(new Dropdown.Option(value, text("action_" + (value.isEmpty() ? "none" : value)).getString())));
+        select(x, y, sideWidth, h, text("action_" + (data.action().isEmpty() ? "none" : data.action())), actions, data.action(), value -> data = data.withAction(value));
+        y += step;
+        List<Dropdown.Option> members = new ArrayList<>();
+        for (int index = 0; index < party.size(); index++) {
+            String id = party.get(index).species();
+            String name = catalog.stream().filter(entry -> entry.id().equals(id)).map(CatalogEntry::name).findFirst().orElse(id);
+            members.add(new Dropdown.Option(Integer.toString(index), name));
+        }
+        select(x, y, sideWidth, h, text("party"), members, "", value -> importMember(party.get(Integer.parseInt(value)))).active = !members.isEmpty();
+    }
+
+    private void importMember(PartyEntry member) {
+        CatalogEntry entry = catalog.stream().filter(candidate -> candidate.id().equals(member.species())).findFirst().orElse(null);
+        if (entry == null) {
+            return;
+        }
+        data = data.withSpecies(entry.id()).withPose("").withFrame(0f);
+        shiny = member.aspects().contains("shiny");
+        restore(entry, member.aspects());
+        rebuildAspects();
     }
 
     private void confirm() {

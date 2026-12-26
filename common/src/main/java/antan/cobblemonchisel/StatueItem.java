@@ -51,6 +51,14 @@ public class StatueItem extends BlockItem {
             player.displayClientMessage(Component.translatable("message.cobblemonchisel.obstructed"), true);
             return InteractionResult.FAIL;
         }
+        if (!level.isClientSide() && !StatueActions.allowed(data)) {
+            player.displayClientMessage(Component.translatable("message.cobblemonchisel.unknown_species"), true);
+            return InteractionResult.FAIL;
+        }
+        if (!level.isClientSide() && Footprint.protectedFrom(player, level, pos, data)) {
+            player.displayClientMessage(Component.translatable("message.cobblemonchisel.protected"), true);
+            return InteractionResult.FAIL;
+        }
         InteractionResult result = super.place(context);
         if (result.consumesAction() && !level.isClientSide()) {
             if (level.getBlockEntity(pos) instanceof StatueBlockEntity statue) {
@@ -58,7 +66,7 @@ public class StatueItem extends BlockItem {
                 statue.facing(facing);
                 Footprint.moveAside(level, pos, data);
                 statue.update(data);
-                Footprint.fill(level, pos, data);
+                statue.refreshParts();
                 Effects.chisel(level, pos, data);
             }
         }

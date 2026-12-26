@@ -1,6 +1,9 @@
 package antan.cobblemonchisel.neoforge;
 
+import antan.cobblemonchisel.ChiselCommands;
 import antan.cobblemonchisel.CobblemonChisel;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import antan.cobblemonchisel.Permissions;
 import antan.cobblemonchisel.Platform;
 import antan.cobblemonchisel.ServerNetworking;
@@ -30,6 +33,12 @@ public final class CobblemonChiselNeoForge {
         CobblemonChisel.init();
         modBus.addListener(this::registerPayloads);
         NeoForge.EVENT_BUS.addListener(this::onBlockBreak);
+        NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> ChiselCommands.register(event.getDispatcher()));
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
+            if (event.getEntity() instanceof ServerPlayer player) {
+                ServerNetworking.sendConfig(player);
+            }
+        });
         if (FMLEnvironment.dist == Dist.CLIENT) {
             CobblemonChiselNeoForgeClient.init(modBus);
         }

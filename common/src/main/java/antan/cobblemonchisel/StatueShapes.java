@@ -44,7 +44,14 @@ final class StatueShapes {
 
     static InteractionResult edit(Level level, BlockPos pos, Player player) {
         if (!player.getMainHandItem().is(Content.CHISEL.get())) {
-            return InteractionResult.PASS;
+            StatueBlockEntity target = statueOf(level, pos);
+            if (target == null || target.data().action().isEmpty()) {
+                return InteractionResult.PASS;
+            }
+            if (!level.isClientSide()) {
+                target.trigger();
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide());
         }
         if (level.isClientSide()) {
             return InteractionResult.SUCCESS;
@@ -64,8 +71,8 @@ final class StatueShapes {
         return statue == null ? ItemStack.EMPTY : Content.stackOf(statue.itemData());
     }
 
-    static void drop(Level level, StatueBlockEntity statue) {
-        if (ChiselConfig.current().dropOnBreak) {
+    static void drop(Level level, StatueBlockEntity statue, Player player) {
+        if (ChiselConfig.current().dropOnBreak && !player.isCreative()) {
             Block.popResource(level, statue.getBlockPos(), Content.stackOf(statue.itemData()));
         }
     }

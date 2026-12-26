@@ -1,12 +1,17 @@
 package antan.cobblemonchisel;
 
+import antan.cobblemonchisel.network.PartyEntry;
+import com.cobblemon.mod.common.Cobblemon;
+import com.cobblemon.mod.common.pokemon.Pokemon;
+import net.minecraft.server.MinecraftServer;
+import java.util.ArrayList;
+import java.util.List;
 import antan.cobblemonchisel.network.ConfigDataPayload;
 import antan.cobblemonchisel.network.ConfigUpdatePayload;
 import antan.cobblemonchisel.network.ConfirmPayload;
 import antan.cobblemonchisel.network.Limits;
 import antan.cobblemonchisel.network.OpenPayload;
 import antan.cobblemonchisel.network.RotatePayload;
-import com.cobblemon.mod.common.pokemon.Species;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -21,7 +26,7 @@ public final class ServerNetworking {
     }
 
     private static boolean canEditConfig(ServerPlayer player) {
-        return player.hasPermissions(2) || player.server.isSingleplayerOwner(player.getGameProfile());
+        return player.hasPermissions(Math.max(2, ChiselConfig.current().operatorLevel)) || player.server.isSingleplayerOwner(player.getGameProfile());
     }
 
     private static void message(ServerPlayer player, String key) {
@@ -29,7 +34,15 @@ public final class ServerNetworking {
     }
 
     public static void onConfigRequest(ServerPlayer player) {
-        Platform.get().sendToPlayer(player, new ConfigDataPayload(ChiselConfig.toJson(), canEditConfig(player)));
+        Platform.get().sendToPlayer(player, new ConfigDataPayload(ChiselConfig.toJson(), canEditConfig(player), true));
+    }
+
+    public static void sendConfig(ServerPlayer player) {
+        Platform.get().sendToPlayer(player, new ConfigDataPayload(ChiselConfig.toJson(), canEditConfig(player), false));
+    }
+
+    public static void broadcastConfig(MinecraftServer server) {
+        server.getPlayerList().getPlayers().forEach(ServerNetworking::sendConfig);
     }
 
     public static void onConfigUpdate(ServerPlayer player, ConfigUpdatePayload payload) {
@@ -40,6 +53,7 @@ public final class ServerNetworking {
         ChiselConfig parsed = ChiselConfig.parse(payload.json());
         if (parsed != null) {
             ChiselConfig.applyFrom(parsed, ConfigSchema.serverNames());
+            broadcastConfig(player.server);
             message(player, "config_saved");
         }
     }
@@ -82,7 +96,14 @@ public final class ServerNetworking {
         );
         BlockPos pos = statue == null ? null : statue.getBlockPos();
         StatueData data = statue == null ? StatueData.DEFAULT : statue.data();
-        Platform.get().sendToPlayer(player, new OpenPayload(pos, data, limits));
+        List<PartyEntry> party = new ArrayList<>();
+        for (Pokemon pokemon : Cobblemon.INSTANCE.getStorage().getParty(player)) {
+            String id = pokemon.getSpecies().getResourceIdentifier().toString();
+            if (!config.speciesBlacklist.contains(id)) {
+                party.add(new PartyEntry(id, List.copyOf(pokemon.getAspects())));
+            }
+        }
+        Platform.get().sendToPlayer(player, new OpenPayload(pos, data, limits, party));
     }
 
     public static void onConfirm(ServerPlayer player, ConfirmPayload payload) {
@@ -98,13 +119,15 @@ public final class ServerNetworking {
             return;
         }
         StatueData data = payload.data().sanitized(config);
-        Species species = data.resolveSpecies();
-        if (species == null || !species.getImplemented() || config.speciesBlacklist.contains(data.species())) {
+        if (!StatueActions.allowed(data)) {
             message(player, "unknown_species");
             return;
         }
         BlockPos pos = payload.pos();
         if (pos == null) {
+            if (!StatueActions.charge(player, null, data)) {
+                return;
+            }
             player.getInventory().placeItemBackInInventory(Content.stackOf(data));
             if (config.effects) {
                 player.playNotifySound(SoundEvents.UI_STONECUTTER_TAKE_RESULT, SoundSource.PLAYERS, 1f, 1f);
@@ -113,32 +136,13 @@ public final class ServerNetworking {
             return;
         }
         ServerLevel level = player.serverLevel();
-        if (!level.isLoaded(pos)) {
-            return;
-        }
-        if (!(level.getBlockEntity(pos) instanceof StatueBlockEntity statue)) {
+        if (!level.isLoaded(pos) || !(level.getBlockEntity(pos) instanceof StatueBlockEntity statue)) {
             return;
         }
         double reach = 16.0 + Footprint.box(statue.data()).getYsize() * 2;
         if (player.distanceToSqr(Vec3.atCenterOf(pos)) > reach * reach) {
             return;
         }
-        if (!level.mayInteract(player, pos) || !Permissions.canModify(player, statue)) {
-            message(player, "not_owner");
-            return;
-        }
-        if (!Footprint.fits(level, pos, data)) {
-            message(player, "no_space");
-            return;
-        }
-        if (Footprint.obstructed(level, pos, data)) {
-            message(player, "obstructed");
-            return;
-        }
-        Footprint.moveAside(level, pos, data);
-        Footprint.clear(level, pos, statue.parts());
-        statue.update(data);
-        Footprint.fill(level, pos, data);
-        Effects.chisel(level, pos, data);
+        StatueActions.apply(player, statue, data, true);
     }
 }

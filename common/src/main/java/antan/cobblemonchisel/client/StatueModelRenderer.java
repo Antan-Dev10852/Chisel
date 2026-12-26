@@ -16,6 +16,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import kotlin.Unit;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -105,7 +106,8 @@ public final class StatueModelRenderer {
         poses.pushPose();
         try {
             PosableModel model = poser(id, data, state);
-            ResourceLocation texture = VaryingModelRepository.INSTANCE.getTexture(id, state);
+            boolean plain = data.material().isEmpty();
+            ResourceLocation texture = MaterialTextures.of(VaryingModelRepository.INSTANCE.getTexture(id, state), data.material());
             Set<String> aspects = state.getCurrentAspects();
             FormData form = species.getForm(aspects);
             float baseScale = form.getBaseScale();
@@ -131,10 +133,10 @@ public final class StatueModelRenderer {
             poses.scale(-1f, -1f, 1f);
 
             attempt(data, "animation", model::setDefault, () -> model.applyAnimations(null, state, 0f, 0f, 0f, 0f, 0f));
-            RenderType layer = tint == -1 ? RenderType.entityCutout(texture) : RenderType.entityTranslucentCull(texture);
+            RenderType layer = tint == -1 && !data.material().equals("crystal") ? RenderType.entityCutout(texture) : RenderType.entityTranslucentCull(texture);
             VertexConsumer buffer = consumers.getBuffer(layer);
             boolean[] drawn = {false};
-            attempt(data, "layers", () -> { }, () -> model.withLayerContext(consumers, state, VaryingModelRepository.INSTANCE.getLayers(id, state), () -> {
+            if (plain) attempt(data, "layers", () -> { }, () -> model.withLayerContext(consumers, state, VaryingModelRepository.INSTANCE.getLayers(id, state), () -> {
                 model.render(context, poses, buffer, light, OverlayTexture.NO_OVERLAY, tint);
                 drawn[0] = true;
                 return Unit.INSTANCE;
@@ -166,7 +168,32 @@ public final class StatueModelRenderer {
             poses.popPose();
         }
         poses.translate(0.0, lift, 0.0);
+        double middle = (Footprint.box(data).getYsize() - lift) / 2.0;
+        poses.pushPose();
+        poses.translate(0.0, middle, 0.0);
+        poses.mulPose(Axis.YP.rotationDegrees(-data.yaw()));
+        poses.mulPose(Axis.XP.rotationDegrees(data.pitch()));
+        poses.mulPose(Axis.ZP.rotationDegrees(data.roll()));
+        poses.mulPose(Axis.YP.rotationDegrees(data.yaw()));
+        poses.translate(0.0, -middle, 0.0);
         render(data, state, ticks, poses, consumers, light, data.yaw(), data.scale(), tint);
+        poses.popPose();
+        poses.popPose();
+        if (!data.plaque().isEmpty() && tint == -1) {
+            plaque(data, lift, poses, consumers, light);
+        }
+    }
+
+    private static void plaque(StatueData data, float lift, PoseStack poses, MultiBufferSource consumers, int light) {
+        Font font = Minecraft.getInstance().font;
+        float width = Footprint.width(data);
+        int length = Math.max(font.width(data.plaque()), 1);
+        float size = Math.min(0.02f, Math.min(width * 0.9f / length, lift > 0f ? lift * 0.7f / 9f : 0.02f));
+        poses.pushPose();
+        poses.mulPose(Axis.YP.rotationDegrees(-data.yaw()));
+        poses.translate(0.0, lift > 0f ? lift / 2.0 : 0.2, width / 2.0 + 0.01);
+        poses.scale(size, -size, size);
+        font.drawInBatch(data.plaque(), -length / 2f, -4f, 0xFFFFFFFF, false, poses.last().pose(), consumers, Font.DisplayMode.NORMAL, 0xB0000000, light);
         poses.popPose();
     }
 

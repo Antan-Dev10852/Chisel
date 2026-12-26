@@ -2,6 +2,10 @@ package antan.cobblemonchisel;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
@@ -22,6 +26,9 @@ public class StatueBlockEntity extends BlockEntity {
     private float facing;
     private List<BlockPos> parts = List.of();
     private Object clientCache;
+    private boolean solid;
+    private boolean powered;
+    private long activeUntil;
 
     public StatueBlockEntity(BlockPos pos, BlockState state) {
         super(Content.STATUE_ENTITY.get(), pos, state);
@@ -59,18 +66,66 @@ public class StatueBlockEntity extends BlockEntity {
         clientCache = value;
     }
 
+    public long activeUntil() {
+        return activeUntil;
+    }
+
+    public void trigger() {
+        if (level == null || data.action().isEmpty() || level.getGameTime() < activeUntil) {
+            return;
+        }
+        activeUntil = level.getGameTime() + 60L;
+        ResourceLocation species = data.speciesId();
+        if (species != null && (data.action().equals("cry") || data.action().equals("both"))) {
+            SoundEvent cry = SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath("cobblemon", "pokemon." + species.getPath() + ".cry"));
+            level.playSound(null, worldPosition, cry, SoundSource.BLOCKS, 1f, 1f);
+        }
+        sync();
+    }
+
+    public void power(boolean value) {
+        if (powered == value) {
+            return;
+        }
+        powered = value;
+        setChanged();
+        if (value) {
+            trigger();
+        }
+    }
+
+    public void refreshParts() {
+        if (level == null || level.isClientSide()) {
+            return;
+        }
+        Footprint.clear(level, worldPosition, parts);
+        solid = ChiselConfig.current().collision;
+        parts = Footprint.fill(level, worldPosition, data);
+        sync();
+    }
+
+    public static void serverTick(Level level, BlockPos pos, BlockState state, StatueBlockEntity statue) {
+        if (level.getGameTime() % 40L == Math.floorMod(pos.asLong(), 40L) && statue.solid != ChiselConfig.current().collision) {
+            statue.refreshParts();
+        }
+    }
+
+    private void sync() {
+        setChanged();
+        if (level != null) {
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        }
+    }
+
     public StatueData itemData() {
         return data.turned(-facing);
     }
 
     public void update(StatueData value) {
         data = value;
-        parts = ChiselConfig.current().collision ? Footprint.occupied(value) : List.of();
         clientCache = null;
-        setChanged();
-        if (level != null) {
-            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
-        }
+        register();
+        sync();
     }
 
     @Override
@@ -78,6 +133,14 @@ public class StatueBlockEntity extends BlockEntity {
         super.setLevel(level);
         if (level.isClientSide()) {
             StatueTracker.add(this);
+        } else {
+            register();
+        }
+    }
+
+    private void register() {
+        if (level instanceof ServerLevel server) {
+            StatueRegistry.of(server).put(worldPosition, data.species(), owner);
         }
     }
 
@@ -95,6 +158,9 @@ public class StatueBlockEntity extends BlockEntity {
             tag.putUUID("owner", owner);
         }
         tag.putFloat("facing", facing);
+        tag.putBoolean("solid", solid);
+        tag.putBoolean("powered", powered);
+        tag.putLong("active", activeUntil);
         tag.putLongArray("parts", parts.stream().mapToLong(BlockPos::asLong).toArray());
     }
 
@@ -108,6 +174,9 @@ public class StatueBlockEntity extends BlockEntity {
         facing = tag.getFloat("facing");
         owner = tag.hasUUID("owner") ? tag.getUUID("owner") : null;
         parts = Arrays.stream(tag.getLongArray("parts")).mapToObj(BlockPos::of).toList();
+        solid = tag.contains("solid") ? tag.getBoolean("solid") : !parts.isEmpty();
+        powered = tag.getBoolean("powered");
+        activeUntil = tag.getLong("active");
         clientCache = null;
     }
 

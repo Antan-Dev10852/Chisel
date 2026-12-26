@@ -7,3 +7,7 @@
 /neoforge/build/
 /common/build/
 fabric/build/
+fabric/.gradle/
+neoforge/.gradle/
+common/.gradle/
+
